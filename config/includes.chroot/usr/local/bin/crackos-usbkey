@@ -2,10 +2,14 @@
 # Crack OS - administra la llave USB que se pide para arrancar en modo normal.
 set -e
 CONF=/etc/crackos/usbkey.conf
-R=$'\e[1;31m'; W=$'\e[1;97m'; D=$'\e[0;90m'; N=$'\e[0m'
+R=$'\e[1;31m'; W=$'\e[1;97m'; D=$'\e[0;90m'; G=$'\e[1;32m'; Y=$'\e[1;33m'; N=$'\e[0m'
 
 need_root() { [ "$EUID" -eq 0 ] || { echo "${R}Ejecuta con sudo:${N} sudo crackos-usbkey $*"; exit 1; }; }
-setconf() { sed -i "s|^$1=.*|$1=$2|" "$CONF"; }
+setconf() {
+    # Reemplaza la linea si existe; si no, la agrega (por si la conf es vieja).
+    if grep -q "^$1=" "$CONF"; then sed -i "s|^$1=.*|$1=$2|" "$CONF"; else echo "$1=$2" >> "$CONF"; fi
+}
+ENABLED=0; KEY_HASH=""; KEY_UUID=""; TIMEOUT=60; FALLBACK=safe
 . "$CONF"
 
 usage() {
@@ -15,18 +19,18 @@ ${R}crackos-usbkey${N} - llave USB para arrancar Crack OS en modo normal
   ${W}sudo crackos-usbkey create /dev/sdX1${N}  crea la llave en esa particion USB (no borra tus archivos)
   ${W}sudo crackos-usbkey enable${N}            exige la llave en cada arranque normal
   ${W}sudo crackos-usbkey disable${N}           deja de exigir la llave
+  ${W}sudo crackos-usbkey test${N}              revisa si la llave puesta AHORA seria aceptada al arrancar
   ${W}sudo crackos-usbkey fallback safe|poweroff${N}  sin llave: modo seguro (por defecto) o apagar
   ${W}sudo crackos-usbkey timeout SEGUNDOS${N}  tiempo de espera de la llave (por defecto 60)
   ${W}crackos-usbkey status${N}                 muestra la configuracion
 
-${D}Si pierdes la llave: elige "Modo Seguro" en el menu de arranque, abre una terminal y ejecuta
-'sudo crackos-usbkey disable'. Los cambios del modo seguro se pierden, asi que en ese caso
-usa:  sudo crackos-usbkey disable --disk  (escribe directamente en el disco real).${N}
+${D}Si pierdes la llave o no entra: elige "Modo Seguro" en el menu de arranque, abre una
+terminal y ejecuta 'sudo crackos-usbkey disable --disk' (el --disk escribe en el disco real,
+porque en modo seguro los cambios normales se pierden al reiniciar).${N}
 TXT
 }
 
 conf_path() {
-    # en modo seguro, el disco real esta en /media/crack-disk
     if [ "${1:-}" = "--disk" ] && [ -d /media/crack-disk/etc/crackos ]; then
         mount -o remount,rw /media/crack-disk
         echo /media/crack-disk/etc/crackos/usbkey.conf
@@ -35,33 +39,84 @@ conf_path() {
     fi
 }
 
+# ¿El dispositivo $1 tiene la llave correcta? Imprime diagnostico.
+probe_dev() {
+    local dev="$1" mnt rc=1 h
+    mnt=$(mktemp -d)
+    if ! mount -o ro "$dev" "$mnt" 2>/dev/null; then
+        echo "   $dev  ${D}(no se pudo montar; sistema de archivos no soportado?)${N}"
+        rmdir "$mnt"; return 1
+    fi
+    if [ -f "$mnt/.crackos.key" ]; then
+        h=$(sha256sum "$mnt/.crackos.key" | cut -d' ' -f1)
+        if [ "$h" = "$KEY_HASH" ]; then
+            echo "   $dev  ${G}✔ LLAVE CORRECTA${N}"; rc=0
+        else
+            echo "   $dev  ${Y}tiene .crackos.key pero NO coincide (es de otra instalacion)${N}"
+        fi
+    else
+        echo "   $dev  ${D}sin .crackos.key${N}"
+    fi
+    umount "$mnt" 2>/dev/null; rmdir "$mnt"
+    return $rc
+}
+
 case "${1:-}" in
   create)
     need_root create
     dev="${2:-}"
-    [ -b "$dev" ] || { echo "${R}Indica la particion de la USB, por ejemplo /dev/sdb1${N}"; lsblk -o NAME,SIZE,TRAN,LABEL,MOUNTPOINT; exit 1; }
+    [ -b "$dev" ] || { echo "${R}Indica la particion de la USB, por ejemplo /dev/sdb1${N}"; lsblk -o NAME,SIZE,TRAN,FSTYPE,LABEL,MOUNTPOINT; exit 1; }
     [ "$(lsblk -no TRAN "/dev/$(lsblk -no PKNAME "$dev")" 2>/dev/null)" = "usb" ] || {
         read -rp "Ese dispositivo no parece USB. ¿Continuar? (s/N) " a; [ "$a" = "s" ] || exit 1; }
+    fstype=$(blkid -s TYPE -o value "$dev" 2>/dev/null || true)
+    case "$fstype" in
+        vfat|exfat|ext4|ext3|ext2) ;;
+        ntfs) echo "${Y}Aviso: la USB es NTFS. Funciona, pero FAT32/exFAT es mas compatible al arrancar.${N}" ;;
+        "") echo "${Y}Aviso: no se detecto el sistema de archivos de $dev. Asegurate de dar la PARTICION (sdX1), no el disco (sdX).${N}" ;;
+        *) echo "${Y}Aviso: sistema de archivos '$fstype'. Si al arrancar no detecta la llave, reformatea la USB a FAT32.${N}" ;;
+    esac
     mnt=$(mktemp -d)
     mount "$dev" "$mnt"
     head -c 64 /dev/urandom > "$mnt/.crackos.key"
     sync
     h=$(sha256sum "$mnt/.crackos.key" | cut -d' ' -f1)
     umount "$mnt"; rmdir "$mnt"
+    uuid=$(blkid -s UUID -o value "$dev" 2>/dev/null || true)
     setconf KEY_HASH "\"$h\""
-    echo "${R}✔${N} Llave creada en ${W}$dev${N}. Activala con: ${W}sudo crackos-usbkey enable${N}"
+    setconf KEY_UUID "\"$uuid\""
+    echo "${R}✔${N} Llave creada en ${W}$dev${N}${uuid:+ (UUID $uuid)}."
+    echo "  Actívala con: ${W}sudo crackos-usbkey enable${N}"
+    echo "  Y antes de reiniciar, comprueba que funciona: ${W}sudo crackos-usbkey test${N}"
     ;;
   enable)
     need_root enable
     [ -n "$KEY_HASH" ] || { echo "${R}Primero crea una llave:${N} sudo crackos-usbkey create /dev/sdX1"; exit 1; }
     setconf ENABLED 1
     echo "${R}✔${N} Desde el proximo arranque, el modo normal pedira la llave USB."
+    echo "${D}Consejo: deja la USB puesta y corre 'sudo crackos-usbkey test' para confirmar antes de reiniciar.${N}"
     ;;
   disable)
     need_root disable
     c=$(conf_path "${2:-}")
     sed -i "s|^ENABLED=.*|ENABLED=0|" "$c"
     echo "${R}✔${N} Llave USB desactivada ($c)."
+    ;;
+  test)
+    need_root test
+    [ -n "$KEY_HASH" ] || { echo "${R}No hay llave creada todavia.${N}"; exit 1; }
+    echo "Buscando la llave en los dispositivos conectados AHORA:"
+    ok=1
+    for dev in /dev/sd[a-z][0-9]* /dev/mmcblk[0-9]p[0-9]*; do
+        [ -b "$dev" ] || continue
+        if probe_dev "$dev"; then ok=0; fi
+    done
+    echo
+    if [ "$ok" = 0 ]; then
+        echo "${G}✔ Al arrancar, esta llave SERA aceptada.${N}"
+    else
+        echo "${R}✘ Con lo que hay puesto ahora, el arranque NO aceptaria la llave.${N}"
+        echo "${D}Revisa: ¿es la USB correcta?, ¿creaste la llave en la PARTICION (sdX1)?, ¿sistema de archivos FAT32/exFAT?${N}"
+    fi
     ;;
   fallback)
     need_root fallback
@@ -75,8 +130,10 @@ case "${1:-}" in
   status)
     echo "Activada:  $([ "$ENABLED" = 1 ] && echo "${R}SI${N}" || echo NO)"
     echo "Llave:     $([ -n "$KEY_HASH" ] && echo creada || echo "no creada")"
+    echo "UUID USB:  ${KEY_UUID:-"(no guardado)"}"
     echo "Espera:    ${TIMEOUT}s"
     echo "Sin llave: $FALLBACK"
+    [ -n "$KEY_HASH" ] && echo "${D}Comprueba la llave puesta con: sudo crackos-usbkey test${N}"
     ;;
   *) usage ;;
 esac
