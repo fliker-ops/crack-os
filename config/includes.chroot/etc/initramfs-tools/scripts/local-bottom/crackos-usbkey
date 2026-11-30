@@ -1,6 +1,6 @@
 #!/bin/sh
 # Crack OS: exige una llave USB para el modo normal (desactivado por defecto).
-# Se configura con:  sudo crackos-usbkey create|enable|disable|status
+# Se configura con:  sudo crackos-usbkey create|enable|disable|status|test
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "$1" in prereqs) prereqs; exit 0 ;; esac
@@ -10,7 +10,7 @@ grep -qw "boot=live" /proc/cmdline && exit 0
 grep -qw "crack.safe=1" /proc/cmdline && exit 0
 CONF="${rootmnt}/etc/crackos/usbkey.conf"
 [ -f "$CONF" ] || exit 0
-ENABLED=0; KEY_HASH=""; TIMEOUT=60; FALLBACK=safe
+ENABLED=0; KEY_HASH=""; KEY_UUID=""; TIMEOUT=60; FALLBACK=safe
 . "$CONF"
 [ "$ENABLED" = "1" ] && [ -n "$KEY_HASH" ] || exit 0
 
@@ -22,33 +22,68 @@ say() {
     fi
 }
 
-for m in usb_storage uas sd_mod vfat exfat ext4 nls_cp437 nls_iso8859_1 nls_utf8; do
+# sha256sum debe existir en el initramfs; si no, no podemos verificar la llave.
+# En vez de dejar al usuario fuera para siempre, avisamos y arrancamos en modo
+# seguro para que pueda desactivar la llave.
+if ! command -v sha256sum >/dev/null 2>&1; then
+    say "CRACK OS: no se puede verificar la llave (falta sha256sum). MODO SEGURO."
+    sleep 3
+    touch /run/crackos-force-safe
+    exit 0
+fi
+
+for m in usb_storage uas sd_mod mmc_block vfat exfat ext4 ntfs3 ntfs \
+         nls_cp437 nls_iso8859_1 nls_utf8; do
     modprobe -q "$m" 2>/dev/null
 done
+
 mkdir -p /run/crackkey
+# Dar tiempo a que el kernel enumere los puertos/discos USB antes de buscar.
+sleep 2
+
+# Devuelve 0 si en $1 (un dispositivo de bloques) está la llave correcta.
+check_dev() {
+    mount -o ro "$1" /run/crackkey 2>/dev/null || return 1
+    rc=1
+    if [ -f /run/crackkey/.crackos.key ]; then
+        h=$(sha256sum /run/crackkey/.crackos.key 2>/dev/null | cut -d' ' -f1)
+        if [ -n "$h" ] && [ "$h" = "$KEY_HASH" ]; then
+            rc=0
+        else
+            BAD_KEY=1   # había un .crackos.key pero no coincide
+        fi
+    fi
+    umount /run/crackkey 2>/dev/null
+    return $rc
+}
+
 i=0
 say "INSERTA TU LLAVE USB DE CRACK OS"
 while [ "$i" -lt "$TIMEOUT" ]; do
-    for dev in /dev/sd[a-z][0-9]* /dev/sd[a-z]; do
+    BAD_KEY=0
+
+    # 1) Camino rápido: por UUID guardado al crear la llave.
+    if [ -n "$KEY_UUID" ]; then
+        d=$(blkid -U "$KEY_UUID" 2>/dev/null)
+        if [ -n "$d" ] && [ -b "$d" ] && check_dev "$d"; then
+            say "LLAVE VERIFICADA · ACCESO CONCEDIDO"; sleep 1; say ""; exit 0
+        fi
+    fi
+
+    # 2) Camino general: recorrer discos/particiones (USB, SD, etc.).
+    for dev in $(blkid -o device 2>/dev/null) \
+               /dev/sd[a-z][0-9]* /dev/sd[a-z] \
+               /dev/mmcblk[0-9]p[0-9]*; do
         [ -b "$dev" ] || continue
-        mount -o ro "$dev" /run/crackkey 2>/dev/null || continue
-        if [ -f /run/crackkey/.crackos.key ]; then
-            h=$(sha256sum /run/crackkey/.crackos.key | cut -d' ' -f1)
-            umount /run/crackkey
-            if [ "$h" = "$KEY_HASH" ]; then
-                say "LLAVE VERIFICADA · ACCESO CONCEDIDO"
-                sleep 1
-                say ""
-                exit 0
-            fi
-            say "LLAVE INCORRECTA"
-        else
-            umount /run/crackkey
+        if check_dev "$dev"; then
+            say "LLAVE VERIFICADA · ACCESO CONCEDIDO"; sleep 1; say ""; exit 0
         fi
     done
+
+    [ "$BAD_KEY" = "1" ] && say "LLAVE INCORRECTA · usa la llave de ESTA instalación"
     sleep 1
     i=$((i + 1))
-    [ $((i % 10)) -eq 0 ] && say "INSERTA TU LLAVE USB DE CRACK OS ($((TIMEOUT - i)) s)"
+    [ $((i % 5)) -eq 0 ] && say "INSERTA TU LLAVE USB DE CRACK OS ($((TIMEOUT - i)) s)"
 done
 
 if [ "$FALLBACK" = "poweroff" ]; then

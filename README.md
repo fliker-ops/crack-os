@@ -62,13 +62,23 @@ El disco real queda visible (solo lectura) en `/media/crack-disk`.
 lsblk                                   # identifica tu USB, p. ej. /dev/sdb1
 sudo crackos-usbkey create /dev/sdb1    # guarda una llave aleatoria (.crackos.key) en la USB, no borra nada
 sudo crackos-usbkey enable              # a partir del siguiente arranque se exige la USB
+sudo crackos-usbkey test                # deja la USB puesta y confirma que SERA aceptada al arrancar
 sudo crackos-usbkey status
 sudo crackos-usbkey fallback poweroff   # sin llave: apagar (por defecto: arrancar en modo seguro)
 sudo crackos-usbkey disable
 ```
 
 Al arrancar en modo normal, la animación muestra *"INSERTA TU LLAVE USB DE CRACK OS"* y espera 60 s.
-Si pierdes la llave, entra en **Modo Seguro** y ejecuta `sudo crackos-usbkey disable --disk`.
+
+> **Siempre corre `sudo crackos-usbkey test` con la USB puesta antes de reiniciar.** Así confirmas
+> que la llave será aceptada y no te quedas fuera. (Consejo: la USB en **FAT32/exFAT** es la más
+> compatible al arrancar.)
+
+**Si no te deja entrar aunque pongas la llave:** espera los 60 s (arranca solo en modo seguro) o
+reinicia y elige **Modo Seguro** en el menú; abre una terminal y ejecuta
+`sudo crackos-usbkey disable --disk` (el `--disk` escribe en el disco real, porque en modo seguro
+los cambios normales se pierden). Luego, con calma, vuelve a crear la llave y usa `test` antes de
+activarla.
 
 > Importante: la llave es un control de arranque, **no cifra tus datos**. Para protección real
 > marca "Cifrar el sistema" en el instalador.
