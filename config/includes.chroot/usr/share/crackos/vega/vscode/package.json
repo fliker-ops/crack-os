@@ -1,0 +1,12 @@
+{
+  "name": "vega",
+  "displayName": "Vega (Crack OS)",
+  "description": "Avisa a Vega, la mascota de Crack OS, cuando hay errores en el codigo o un comando falla en la terminal.",
+  "version": "1.0.0",
+  "publisher": "crackos",
+  "license": "MIT",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js"
+}

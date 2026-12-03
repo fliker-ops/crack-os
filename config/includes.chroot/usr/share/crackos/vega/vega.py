@@ -7,6 +7,7 @@
     crackos-vega codigo          muestra la IP y el codigo para emparejar el telefono
     crackos-vega nuevo-codigo    cambia el codigo (el telefono tendra que volver a emparejarse)
     crackos-vega instalar-claude agrega los hooks de Vega a Claude Code (~/.claude/settings.json)
+    crackos-vega instalar-vscode instala la extension que avisa a Vega de los errores en VS Code
     crackos-vega gestos          lista los gestos y sus acciones
     crackos-vega hook            (lo usa Claude Code)
 """
@@ -66,6 +67,7 @@ class Screen:
         # si "crackos-vega servicio" ya esta corriendo, el telefono habla con el
         self.server_ok = self.server.start() or core.port_in_use()
         self.last_gesture = ('', 0)
+        self.errors_seen = None
 
         self.root = tk.Tk(className='crackos-vega')
         self.root.title('Vega')
@@ -85,8 +87,8 @@ class Screen:
         self.family = next((f for f in FONT_CANDIDATES if f in families), 'TkFixedFont')
 
         self.sprites = sprites
-        self.frames_raw = sprites.build_frames()
-        self.player = core.Player(sprites.ANIMS)
+        self.W, self.H, self.palette, self.frames_raw, anims = sprites.load()
+        self.player = core.Player(anims)
         self.images = {}
         self.scale = 0
         self.size = (0, 0)
@@ -97,14 +99,14 @@ class Screen:
 
     # --------------------------------------------------------- dibujo
     def _build_images(self, scale):
-        tk, s = self.tk, self.sprites
+        tk = self.tk
         self.images = {}
         for name, grid in self.frames_raw.items():
-            img = tk.PhotoImage(width=s.W, height=s.H)
+            img = tk.PhotoImage(width=self.W, height=self.H)
             for y, row in enumerate(grid):
-                img.put('{' + ' '.join(s.PALETTE.get(ch, BG) for ch in row) + '}', to=(0, y))
+                img.put('{' + ' '.join(self.palette.get(ch, BG) for ch in row) + '}', to=(0, y))
                 for x, ch in enumerate(row):
-                    if ch not in s.PALETTE:
+                    if ch not in self.palette:
                         img.transparency_set(x, y, True)
             self.images[name] = img.zoom(scale, scale)
 
@@ -113,19 +115,16 @@ class Screen:
         if (w, h) == self.size or w < 50:
             return
         self.size = (w, h)
-        scale = max(2, int(h * 0.42 / self.sprites.H))
+        scale = max(2, int(h * 0.42 / self.H))
         if scale != self.scale:
             self.scale = scale
             self._build_images(scale)
         c = self.canvas
         c.delete('all')
-        sw, sh = self.sprites.W * scale, self.sprites.H * scale
+        sw, sh = self.W * scale, self.H * scale
         margin = int(h * 0.04)
         # Vega abajo a la derecha, con sombra en el suelo
         self.vx, self.vy = w - sw - margin, h - sh - margin // 2
-        fy = self.vy + (6 + 41) * scale
-        c.create_oval(self.vx + 4 * scale, fy - scale * 2, self.vx + 52 * scale, fy + scale * 3,
-                      fill='#121218', outline='')
         self.vega = c.create_image(self.vx, self.vy, image=self.images[self.player.frame()], anchor='nw')
         # reloj: contorno blanco, interior negro
         self.clock_px = max(27, int(h * 0.24))     # alto del reloj en pixeles
@@ -173,6 +172,10 @@ class Screen:
         self.player.mode = os.environ.get('VEGA_MODO') or snap['modo']   # VEGA_MODO: para probar
         if snap['saludo']:
             self.player.wave = True
+        if snap['errores'] != self.errors_seen:      # un comando fallo: Vega se frustra
+            if self.errors_seen is not None:
+                self.player.frustrate = True
+            self.errors_seen = snap['errores']
         if self.player.tick(now) and self.images:
             self.canvas.itemconfigure(self.vega, image=self.images[self.player.frame()])
         if self.images:
@@ -205,6 +208,8 @@ def main(argv):
         return core.hook_main()
     if cmd == 'instalar-claude':
         return core.install_claude_hooks()
+    if cmd == 'instalar-vscode':
+        return core.install_vscode()
     if cmd == 'codigo':
         cfg = core.load_config()
         print('IP de esta PC: %s   puerto %d\nCodigo para el telefono: %s' % (core.local_ip(), core.PORT, cfg['codigo']))

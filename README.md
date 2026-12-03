@@ -50,19 +50,23 @@ que borra todo al reiniciar y **llave USB opcional** para el modo normal.
 ![Vega](docs/vega.png)
 
 `Super + G` abre **Vega**: un chico en pixel art (sudadera, pantalón y gorra negros, tenis blancos)
-sentado en el suelo en la esquina de la pantalla, con un reloj grande de contorno blanco e interior
-negro. Mientras está abierta, la pantalla no se apaga (`Esc` para salir).
+recostado en el suelo con las piernas estiradas y cruzadas y su laptop con stickers, en la esquina de
+la pantalla, con un reloj grande de contorno blanco e interior negro. Mientras está abierta, la
+pantalla no se apaga (`Esc` para salir). Las animaciones salen de un esqueleto 2D
+(`tools/vega_rig.py`) y se mueven suave, a 12 cuadros por segundo.
 
 | Qué haces | Qué hace Vega |
 |---|---|
-| Nada | Respira, parpadea, te mira; después de 20 min se duerme |
-| Usas la terminal o tienes Claude Code abierto | Saca su laptop con stickers y programa |
-| Claude está trabajando | Programa con la chispa naranja de Claude encima |
+| Nada | Respira, parpadea, mueve el pie, te mira; después de 20 min se duerme |
+| Usas la terminal o tienes Claude Code abierto | Abre la laptop y teclea (los dedos se mueven) |
+| Claude está trabajando | Teclea con la chispa naranja de Claude girando encima |
 | Claude te pide permiso | Te mira con un "!" |
+| Un comando falla en la terminal o hay errores nuevos en VS Code | Se agarra la gorra, sacude la cabeza y resopla |
 | Haces un gesto en el teléfono | Te saluda |
 
-Vega se conecta con Claude Code por sus *hooks* (`crackos-vega instalar-claude`, se hace solo al
-iniciar sesión; guarda una copia de tu `~/.claude/settings.json`).
+Vega se conecta con Claude Code por sus *hooks* (`crackos-vega instalar-claude`) y con VS Code por
+una extensión pequeña (`crackos-vega instalar-vscode`); las dos se instalan solas al iniciar sesión
+(guarda una copia de tu `~/.claude/settings.json`). Los errores de la terminal los avisa el prompt de Crack OS.
 La app del teléfono (gestos con la cámara) está en el repositorio **crack-hud**, carpeta `vega-android`.
 
 ```bash

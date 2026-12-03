@@ -41,6 +41,7 @@ def runtime_dir():
 
 CONFIG_PATH = os.path.join(config_dir(), 'vega.json')
 CLAUDE_STATE = os.path.join(runtime_dir(), 'claude.json')
+ERROR_STATE = os.path.join(runtime_dir(), 'error.json')   # lo escriben la terminal y VS Code
 
 DEFAULT_CONFIG = {
     'codigo': None,             # codigo de 6 digitos para emparejar el telefono
@@ -142,6 +143,23 @@ def install_claude_hooks():
     return 0
 
 
+def install_vscode():
+    """Copia la extension de Vega a VS Code / VSCodium (avisa de errores en el codigo)."""
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vscode')
+    home = os.path.expanduser('~')
+    done = []
+    for base in ('.vscode', '.vscode-oss', '.vscode-insiders'):
+        if base != '.vscode' and not os.path.isdir(os.path.join(home, base)):
+            continue
+        dst = os.path.join(home, base, 'extensions', 'crackos.vega-1.0.0')
+        os.makedirs(dst, exist_ok=True)
+        for f in ('package.json', 'extension.js'):
+            shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+        done.append(dst)
+    print('Extension de Vega instalada en:\n  ' + '\n  '.join(done) + '\n(reinicia VS Code si estaba abierto)')
+    return 0
+
+
 # ------------------------------------------------------------------ deteccion de actividad
 TERMINALS_LINUX = {'kitty', 'foot', 'footclient', 'alacritty', 'org.wezfurlong.wezterm', 'wezterm',
                    'konsole', 'org.kde.konsole', 'gnome-terminal-server', 'org.gnome.terminal',
@@ -230,6 +248,9 @@ class Activity:
         self.detail = ''
         self.last_active = time.time()
         self.wave_until = 0
+        self.errors = 0
+        self.error_src = ''
+        self._last_err_ts = None
         self._last_app = ''
         self._proc_checked = 0
         self._proc = False
@@ -256,6 +277,18 @@ class Activity:
             self._proc_checked = now
         st = self._claude_state()
         ev, age = st.get('event', ''), now - st.get('ts', 0)
+        try:
+            with open(ERROR_STATE) as fh:
+                err = json.load(fh)
+        except (OSError, ValueError):
+            err = {}
+        ets = err.get('ts')
+        if ets != self._last_err_ts:
+            if self._last_err_ts is not None or (ets and now - ets < 5):
+                self.errors += 1
+                self.error_src = err.get('source', '')
+                self.last_active = now
+            self._last_err_ts = ets
 
         mode, detail = 'idle', ''
         if ev == 'Notification' and age < 600:
@@ -273,7 +306,7 @@ class Activity:
 
     def snapshot(self):
         with self.lock:
-            return {'modo': self.mode, 'detalle': self.detail,
+            return {'modo': self.mode, 'detalle': self.detail, 'errores': self.errors, 'error_de': self.error_src,
                     'saludo': time.time() < self.wave_until, 'hora': time.strftime('%H:%M')}
 
     def run_forever(self, every=1.0):
@@ -462,6 +495,7 @@ class Player:
         self.rnd = rnd or random.Random()
         self.mode = 'idle'
         self.wave = False
+        self.frustrate = False     # un error en la terminal / VS Code
         self.laptop = False
         self.anim, self.i = 'idle', 0
         self.next_t = 0.0
@@ -474,7 +508,10 @@ class Player:
         self.next_t = now + self.anims[name][1][0][1] / 1000.0
 
     def _choose(self, now):
-        want_laptop = self.mode in self.LAPTOP_MODES
+        want_laptop = self.mode in self.LAPTOP_MODES or self.frustrate
+        if self.frustrate and self.laptop:
+            self.frustrate = False
+            return self._start('frustrated', now)
         if self.wave and not self.laptop:
             self.wave = False
             return self._start('wave', now)
@@ -485,14 +522,7 @@ class Player:
         if not want_laptop and self.laptop:
             self.laptop = False
             return self._start('laptop_in', now)
-        r = self.rnd.random()
-        if self.mode == 'idle':
-            name = 'blink' if r < 0.25 else 'look' if r < 0.33 else 'idle'
-        elif self.mode == 'coding':
-            name = 'type_blink' if r < 0.2 else 'type'
-        else:
-            name = self.mode
-        self._start(name, now)
+        self._start(self._mode_anim(), now)
 
     def tick(self, now):
         """Avanza; devuelve True si cambio el cuadro."""
@@ -501,7 +531,7 @@ class Player:
         loop, seq = self.anims[self.anim]
         self.i += 1
         interrupt = (self.anim in ('idle', 'type', 'sleep', 'claude', 'alert') and
-                     (self.wave or self._mode_anim() != self.anim))
+                     (self.wave or self.frustrate or self._mode_anim() != self.anim))
         if self.i >= len(seq) or interrupt:
             self._choose(now)
         else:
