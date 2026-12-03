@@ -45,6 +45,35 @@ que borra todo al reiniciar y **llave USB opcional** para el modo normal.
   (`update` en la terminal = `sudo apt update && sudo apt full-upgrade`).
 - **Instalador** gráfico (Calamares) con la marca Crack OS.
 
+## Vega, la mascota
+
+![Vega](docs/vega.png)
+
+`Super + G` abre **Vega**: un chico en pixel art (sudadera, pantalón y gorra negros, tenis blancos)
+sentado en el suelo en la esquina de la pantalla, con un reloj grande de contorno blanco e interior
+negro. Mientras está abierta, la pantalla no se apaga (`Esc` para salir).
+
+| Qué haces | Qué hace Vega |
+|---|---|
+| Nada | Respira, parpadea, te mira; después de 20 min se duerme |
+| Usas la terminal o tienes Claude Code abierto | Saca su laptop con stickers y programa |
+| Claude está trabajando | Programa con la chispa naranja de Claude encima |
+| Claude te pide permiso | Te mira con un "!" |
+| Haces un gesto en el teléfono | Te saluda |
+
+Vega se conecta con Claude Code por sus *hooks* (`crackos-vega instalar-claude`, se hace solo al
+iniciar sesión; guarda una copia de tu `~/.claude/settings.json`).
+La app del teléfono (gestos con la cámara) está en el repositorio **crack-hud**, carpeta `vega-android`.
+
+```bash
+crackos-vega codigo        # IP y código para emparejar el teléfono
+crackos-vega gestos        # lista de gestos y acciones
+crackos-vega nuevo-codigo  # cambia el código
+```
+
+El servicio para el teléfono escucha en el puerto 47600 de tu red local, sólo acepta el código de
+6 dígitos (5 intentos fallidos = 1 minuto bloqueado) y sólo ejecuta la lista fija de acciones.
+
 ## Modos de arranque
 
 | Entrada del menú | Qué pasa |
@@ -98,7 +127,8 @@ config/includes.chroot/         archivos que se copian al sistema (temas, script
   etc/grub.d/11_crackos_safe    entrada "Modo Seguro" en GRUB
   usr/share/plymouth/themes/    animación de arranque
   usr/share/sddm/themes/        pantalla de acceso
-  usr/local/bin/                crackos-usbkey, crackos-session
+  usr/local/bin/                crackos-usbkey, crackos-session, crackos-vega
+  usr/share/crackos/vega/       Vega: arte pixel art, pantalla, deteccion y gestos
 config/bootloaders-overlay/     fondos del menú de la USB
 assets/                         video original y fuentes
 tools/                          generadores de gráficos y vista previa

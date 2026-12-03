@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vega
+GenericName=Mascota y reloj
+Comment=Vega sentado en la esquina con un reloj; la pantalla no se apaga mientras esta abierta
+Exec=crackos-vega
+Icon=crackos-vega
+Terminal=false
+Categories=Utility;
+StartupWMClass=crackos-vega

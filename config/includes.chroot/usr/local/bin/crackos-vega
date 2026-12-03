@@ -1,0 +1,3 @@
+#!/bin/sh
+# Crack OS: Vega, la mascota pixel art (pantalla con reloj + gestos desde el telefono)
+exec python3 /usr/share/crackos/vega/vega.py "$@"
