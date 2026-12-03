@@ -134,12 +134,37 @@ class Screen:
                                   fill='#d8d8de', font=(self.family, max(10, int(h * 0.035)), 'bold'))
         self.status = c.create_text(self.vx + sw // 2, self.vy + int(scale * 2), text='',
                                     fill='#8a8a96', font=(self.family, max(9, int(h * 0.022))))
-        ip = core.local_ip()
-        info = ('telefono: %s  ·  codigo %s' % (ip, self.cfg['codigo'])) if self.server_ok else 'sin red para el telefono'
-        self.info = c.create_text(margin, h - margin // 2, text=info, anchor='sw',
+        self.info = c.create_text(margin, h - margin // 2, text='', anchor='sw',
                                   fill='#3a3a44', font=(self.family, max(8, int(h * 0.018))))
+        self._info_t = 0
+        self.phone = {}
+        self._update_info()
         self._last_clock = None
         self._draw_clock()
+
+    def _update_info(self):
+        """Linea de abajo: IP + codigo y si el telefono se esta conectando."""
+        if not self.server_ok:
+            self.canvas.itemconfigure(self.info, text='sin red para el telefono (puerto %d ocupado)' % core.PORT)
+            return
+        text = 'esta PC: %s  ·  codigo %s' % (core.local_ip(), self.cfg['codigo'])
+        ph = self.phone
+        color = '#3a3a44'
+        if ph.get('hora'):
+            ago = time.time() - ph['hora']
+            if ph.get('estado') == 'ok' and ago < 10:
+                text += '  ·  telefono %s conectado' % ph['ip']
+                color = '#4a6a4a'
+            elif ph.get('estado') == 'codigo incorrecto' and ago < 30:
+                text += '  ·  telefono %s: CODIGO INCORRECTO' % ph['ip']
+                color = '#8a4a4a'
+            elif ago < 30:
+                text += '  ·  telefono %s buscando...' % ph['ip']
+            else:
+                text += '  ·  telefono desconectado'
+        else:
+            text += '  ·  esperando al telefono'
+        self.canvas.itemconfigure(self.info, text=text, fill=color)
 
     def _draw_clock(self):
         now = time.localtime()
@@ -183,7 +208,14 @@ class Screen:
             text = ('gesto: ' + g) if g and now - t < 3 else snap['detalle']
             self.canvas.itemconfigure(self.status, text=text)
             self._draw_clock()
+            if now - self._info_t > 2:
+                self._info_t = now
+                self._update_info()
+                threading.Thread(target=self._fetch_phone, daemon=True).start()
         self.root.after(33, self._tick)
+
+    def _fetch_phone(self):
+        self.phone = core.phone_status(self.server)   # el tick lo dibuja
 
     def _gesture(self, name):
         self.last_gesture = (core.GESTURES[name][0].split(':')[0], time.time())

@@ -387,6 +387,7 @@ class Server:
         self.cfg, self.activity, self.on_gesture = cfg, activity, on_gesture
         self.last_gesture = ('', 0.0)
         self.fails = {}
+        self.phone = {}            # ultimo contacto del telefono: ip, hora, estado
 
     def start(self):
         if not self.cfg.get('red', True):
@@ -416,13 +417,26 @@ class Server:
                 server.fails[ip] = (n, time.time() + 60 if n >= 5 else 0)
                 return False
 
+            def _seen(self, estado):
+                if self.client_address[0].startswith('127.'):
+                    return
+                server.phone = {'ip': self.client_address[0], 'hora': time.time(), 'estado': estado}
+
             def do_GET(self):
                 u = urlparse(self.path)
                 q = parse_qs(u.query)
+                local = self.client_address[0].startswith('127.')
                 if u.path == '/hola':
+                    self._seen('hola')
                     return self._send(200, {'app': 'crackos-vega', 'nombre': socket.gethostname()})
+                if u.path == '/telefono':      # solo para la pantalla de esta misma PC
+                    if not local:
+                        return self._send(403, {'error': 'solo local'})
+                    return self._send(200, server.phone)
                 if not self._auth(q):
+                    self._seen('codigo incorrecto')
                     return self._send(403, {'error': 'codigo incorrecto'})
+                self._seen('ok')
                 if u.path == '/estado':
                     return self._send(200, server.activity.snapshot())
                 if u.path == '/gesto':
@@ -461,6 +475,18 @@ class Server:
             except OSError:
                 pass
             time.sleep(2)
+
+
+def phone_status(server=None):
+    """Ultimo contacto del telefono, aunque el puerto lo tenga 'crackos-vega servicio'."""
+    if server is not None and getattr(server, 'httpd', None):
+        return dict(server.phone)
+    try:
+        import urllib.request
+        with urllib.request.urlopen('http://127.0.0.1:%d/telefono' % PORT, timeout=0.5) as r:
+            return json.loads(r.read().decode() or '{}')
+    except Exception:
+        return {}
 
 
 def port_in_use(port=PORT):
