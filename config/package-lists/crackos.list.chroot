@@ -97,6 +97,7 @@ fastfetch
 btop
 cava
 jq
+python3-tk
 x11-xserver-utils
 
 # ===== Red, sonido, energia =====
