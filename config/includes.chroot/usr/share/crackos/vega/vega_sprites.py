@@ -1,8 +1,8 @@
 """Vega: carga los cuadros de animacion (vega.json) y dibuja el reloj pixel art.
 
-vega.json lo genera tools/vega_rig.py (esqueleto 2D rasterizado como pixel art):
+vega.json lo genera tools/vega_trace.py (calco del personaje de referencia, a color y animado):
 
-    python3 tools/vega_rig.py json config/includes.chroot/usr/share/crackos/vega/vega.json.gz
+    python3 tools/vega_trace.py json config/includes.chroot/usr/share/crackos/vega/vega.json.gz
 """
 import gzip
 import json

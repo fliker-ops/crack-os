@@ -49,11 +49,11 @@ que borra todo al reiniciar y **llave USB opcional** para el modo normal.
 
 ![Vega](docs/vega.png)
 
-`Super + G` abre **Vega**: un chico en pixel art (sudadera, pantalón y gorra negros, tenis blancos)
-recostado en el suelo con las piernas estiradas y cruzadas y su laptop con stickers, en la esquina de
-la pantalla, con un reloj grande de contorno blanco e interior negro. Mientras está abierta, la
-pantalla no se apaga (`Esc` para salir). Las animaciones salen de un esqueleto 2D
-(`tools/vega_rig.py`) y se mueven suave, a 12 cuadros por segundo.
+`Super + G` abre **Vega**: el chico pixel art de la imagen de referencia, calcado pixel por pixel y
+pintado a color (sudadera, pantalón y gorra negros, tenis blancos, laptop con stickers), recostado en
+el suelo en la esquina de la pantalla, con un reloj grande de contorno blanco e interior negro.
+Mientras está abierta, la pantalla no se apaga (`Esc` para salir). Las animaciones
+(`tools/vega_trace.py`) mueven partes del calco a 12 cuadros por segundo.
 
 | Qué haces | Qué hace Vega |
 |---|---|
