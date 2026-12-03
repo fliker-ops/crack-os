@@ -123,7 +123,7 @@ class Screen:
         margin = int(h * 0.04)
         # Vega abajo a la derecha, con sombra en el suelo
         self.vx, self.vy = w - sw - margin, h - sh - margin // 2
-        fy = self.vy + (6 + 40) * scale
+        fy = self.vy + (6 + 41) * scale
         c.create_oval(self.vx + 4 * scale, fy - scale * 2, self.vx + 52 * scale, fy + scale * 3,
                       fill='#121218', outline='')
         self.vega = c.create_image(self.vx, self.vy, image=self.images[self.player.frame()], anchor='nw')
